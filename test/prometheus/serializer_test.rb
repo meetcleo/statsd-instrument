@@ -30,6 +30,34 @@ module Prometheus
       assert_equal(1, metric.samples[0]&.value)
     end
 
+    def test_run_with_type_label
+      serializer = described_class.new(
+        [
+          ::StatsD::Instrument::DogStatsDDatagram.new("hits.total:3|c|#lab1:1"),
+          ::StatsD::Instrument::DogStatsDDatagram.new("queue_depth:7|g"),
+          ::StatsD::Instrument::DogStatsDDatagram.new("latency.sum:12|ms"),
+        ],
+        nil,
+        nil,
+        "4",
+        "0",
+        type_label: "statsd_type",
+      )
+      timeseries = ::Prometheus::WriteRequest.decode(serializer.run).timeseries
+
+      types = timeseries.to_h do |ts|
+        [ts.labels.find { |l| l.name == "__name__" }.value, ts.labels.find { |l| l.name == "statsd_type" }.value]
+      end
+      assert_equal({ "hits_total" => "c", "queue_depth" => "g", "latency_sum" => "ms" }, types)
+      assert_equal(["__name__", "dyno_number", "lab1", "statsd_type", "worker_index"], timeseries[0].labels.map(&:name).sort)
+    end
+
+    def test_run_without_type_label_emits_no_type_label
+      serializer = described_class.new([::StatsD::Instrument::DogStatsDDatagram.new("queue_depth:7|g")], nil, nil, nil, nil)
+      timeseries = ::Prometheus::WriteRequest.decode(serializer.run).timeseries
+      assert_equal(["__name__"], timeseries[0].labels.map(&:name))
+    end
+
     private
 
     def described_class

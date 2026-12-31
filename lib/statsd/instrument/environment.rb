@@ -126,6 +126,12 @@ module StatsD
         env.fetch("STATSD_PROMETHEUS_SUBSYSTEM", nil)
       end
 
+      # When set, every series carries a label of this name whose value is the StatsD type (c, ms, g),
+      # so a remote-write aggregator can pick sum-vs-last per type. Unset by default: no label is emitted.
+      def prometheus_type_label
+        env.fetch("STATSD_PROMETHEUS_TYPE_LABEL", nil)
+      end
+
       def prometheus_percentiles
         env.fetch("STATSD_PROMETHEUS_PERCENTILES", "").split(",").map(&:to_i)
       end
@@ -190,6 +196,7 @@ module StatsD
               histograms: prometheus_histograms,
               dyno_number: dyno_number,
               worker_index: worker_index,
+              type_label: prometheus_type_label,
             )
           elsif statsd_batching?
             StatsD::Instrument::BatchedUDPSink.for_addr(
