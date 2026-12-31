@@ -36,7 +36,8 @@ module StatsD
           basic_auth_user:,
           histograms:,
           dyno_number:,
-          worker_index:
+          worker_index:,
+          type_label: nil
         )
           dispatcher = PeriodicDispatcher.new(
             nil,
@@ -58,6 +59,7 @@ module StatsD
               histograms,
               dyno_number,
               worker_index,
+              type_label: type_label,
             ),
             seconds_to_sleep,
             seconds_between_flushes,

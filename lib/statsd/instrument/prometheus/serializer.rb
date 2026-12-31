@@ -8,13 +8,14 @@ module StatsD
         LABEL_EXTRACTOR = /^(?<name>[^\:]+)\:(?<value>.+)$/
         INVALID_NAME_CHARACTERS = /[^a-zA-Z0-9:_]/
 
-        def initialize(datagrams, application_name, subsystem, dyno_number, worker_index)
+        def initialize(datagrams, application_name, subsystem, dyno_number, worker_index, type_label: nil)
           @datagrams = datagrams
           @current_time_ms = (Time.now.to_f * 1000).to_i
           @dyno_number = dyno_number
           @worker_index = worker_index
           @application_name = application_name
           @subsystem = subsystem
+          @type_label = type_label
         end
 
         def run
@@ -29,7 +30,7 @@ module StatsD
 
         private
 
-        attr_reader :datagrams, :current_time_ms, :dyno_number, :worker_index, :application_name, :subsystem
+        attr_reader :datagrams, :current_time_ms, :dyno_number, :worker_index, :application_name, :subsystem, :type_label
 
         def timeseries
           datagrams.map do |datagram|
@@ -55,6 +56,10 @@ module StatsD
         def labels_by_name(datagram)
           labels = default_prometheus_labels.clone
           labels["__name__"] = ::Prometheus::Label.new(name: "__name__", value: self.class.cleanse_name(datagram.name))
+          # The StatsD type (c, ms, g) survives into the remote write so an aggregator in front of the
+          # TSDB can tell per-flush deltas (sum across processes) from gauges (take the last value)
+          # without a per-metric name list. One value per metric name, so it adds no series.
+          labels[type_label] = ::Prometheus::Label.new(name: type_label, value: datagram.type.to_s) if type_label
           return labels unless datagram.tags
 
           extracted_labels_from_tags = datagram.tags.map do |tag|
